@@ -15,6 +15,7 @@ from langchain_text_splitters import MarkdownHeaderTextSplitter
 
 from app.models import ReportAudit
 from app.prompts import REQUIRED_SECTIONS
+from app.report_text import missing_sections, unwrap_markdown
 
 _LINK = re.compile(r"\[[^\]]+\]\((https?://[^)\s]+)\)")
 _SPLITTER = MarkdownHeaderTextSplitter(
@@ -47,10 +48,9 @@ def _competitor_rows(markdown: str) -> int:
 
 
 def _analyze(markdown: str) -> dict:
-    text = markdown or ""
-    lowered = text.lower()
-    present = [section for section in REQUIRED_SECTIONS if section.lower() in lowered]
-    missing = [section for section in REQUIRED_SECTIONS if section not in present]
+    text = unwrap_markdown(markdown or "")
+    missing = missing_sections(text)
+    present = [section for section in REQUIRED_SECTIONS if section not in missing]
     try:
         docs = _SPLITTER.split_text(text) if text.strip() else []
     except Exception:

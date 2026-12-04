@@ -38,7 +38,7 @@ LangChain audits every finished report. `MarkdownHeaderTextSplitter` plus a `Run
 | Market Researcher | Finds 3 to 5 real competitors with price, offer, and channel | SerperDevTool, ScrapeWebsiteTool |
 | Review Analyst | Finds what customers like and complain about for each competitor | SerperDevTool, ScrapeWebsiteTool |
 | Strategy Analyst | Builds the comparison, names the gap, suggests a price and positioning | None. It only reasons over the first two agents |
-| Report Writer | Writes the founder report and saves `report.md` | FileWriterTool |
+| Report Writer | Writes the founder report as its final answer. The app saves `report.md` | None |
 | Research Manager | Hierarchical mode only. Delegates and sends work back when a price has no source | None |
 
 The report always has these six sections:
@@ -50,7 +50,7 @@ The report always has these six sections:
 5. 30-Day Launch Plan
 6. Sources
 
-In a live run, every price and claim has to link back to the page it came from. The report task has a guardrail that sends the draft back when a section or a link is missing.
+In a live run, every price and claim has to link back to the page it came from. The report task has a guardrail that sends the draft back when a section or a link is missing. If the retries still fail, the app saves the best draft and shows that warning on the report check.
 
 ## Setup
 

@@ -62,7 +62,7 @@ def test_sequential_crew_has_four_specialists_and_a_context_chain(crew_env: Path
     assert _tool_names(by_role["Market Researcher"]) == ["SerperDevTool", "ScrapeWebsiteTool"]
     assert _tool_names(by_role["Review Analyst"]) == ["SerperDevTool", "ScrapeWebsiteTool"]
     assert _tool_names(by_role["Strategy Analyst"]) == []
-    assert _tool_names(by_role["Report Writer"]) == ["FileWriterTool"]
+    assert _tool_names(by_role["Report Writer"]) == []
     assert by_role["Strategy Analyst"].allow_delegation is False
 
     assert [task.name for task in crew.tasks] == ["research", "reviews", "strategy", "write"]

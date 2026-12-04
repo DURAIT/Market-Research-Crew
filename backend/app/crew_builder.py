@@ -1,7 +1,8 @@
 """Build the four-agent crew and, when asked, a manager for hierarchical mode.
 
-Tools match the spec: SerperDevTool and ScrapeWebsiteTool for research and
-reviews, no tools for strategy, and a file writer for the report. Every task
+Tools match the spec for research and reviews (SerperDevTool and
+ScrapeWebsiteTool). Strategy has no tools. The report writer also has no tools:
+its final answer is the markdown, and this app writes report.md. Every task
 has a description, an expected output, and a context list.
 """
 
@@ -12,7 +13,14 @@ from typing import Any, Callable
 
 from app.config import settings
 from app.models import CompetitorResearch, IdeaInput, ReviewFindings, StrategyBrief
-from app.prompts import MANAGER, REQUIRED_SECTIONS, TASKS, WORKERS
+from app.prompts import MANAGER, TASKS, WORKERS
+from app.report_text import (
+    DraftMemory,
+    annotate_draft,
+    choose_draft,
+    guardrail_failure,
+    make_report_guardrail,
+)
 
 Publish = Callable[[dict], None]
 PYDANTIC_MODELS = {
@@ -109,14 +117,13 @@ def build_llm() -> Any:
 
 
 def _tools_for(kind: str, run_dir: Path) -> list[Any]:
-    from crewai_tools import FileWriterTool, ScrapeWebsiteTool, SerperDevTool
+    del run_dir
+    from crewai_tools import ScrapeWebsiteTool, SerperDevTool
 
     if kind == "SerperDevTool":
         return [SerperDevTool()]
     if kind == "ScrapeWebsiteTool":
         return [ScrapeWebsiteTool()]
-    if kind == "FileWriterTool":
-        return [FileWriterTool(base_dir=str(run_dir))]
     return []
 
 
@@ -127,27 +134,12 @@ def _tools(names: list[str], run_dir: Path) -> list[Any]:
     return tools
 
 
-def report_guardrail(result):
-    text = getattr(result, "raw", None) or str(result or "")
-    lowered = text.lower()
-    missing = [section for section in REQUIRED_SECTIONS if section.lower() not in lowered]
-    if missing:
-        return False, (
-            "The report is missing these sections: "
-            + ", ".join(missing)
-            + ". Rewrite the full markdown report with all six headings and source links. "
-            "Do not wrap it in a code fence."
-        )
-    if "http" not in lowered:
-        return False, "Every price needs a source link. Add markdown links and save report.md again."
-    return True, text
-
-
 def build_crew(
     idea: IdeaInput,
     run_dir: Path,
     on_step: Callable[[str, str, Any], None] | None = None,
     on_task: Callable[[Any], None] | None = None,
+    drafts: DraftMemory | None = None,
 ) -> Any:
     from crewai import Agent, Crew, Process, Task
 
@@ -194,6 +186,8 @@ def build_crew(
     built_tasks: dict[str, Any] = {}
     ordered: list[Any] = []
     report_path = run_dir / "report.md"
+    memory = drafts or DraftMemory()
+    report_guardrail = make_report_guardrail(memory)
     for spec in TASKS:
         context = [built_tasks[key] for key in spec["context"]]
         kwargs: dict[str, Any] = {
@@ -232,10 +226,22 @@ def build_crew(
     return Crew(**crew_kwargs)
 
 
-def kickoff_live(idea: IdeaInput, run_dir: Path, publish: Publish) -> str:
-    """Run the real crew. Returns the best markdown report it produced."""
-    from app.report_audit import run_audit
+def _read_markdown_files(run_dir: Path) -> list[str]:
+    found: list[str] = []
+    for path in sorted(run_dir.rglob("*.md")):
+        try:
+            found.append(path.read_text(encoding="utf-8"))
+        except OSError:
+            continue
+    return found
 
+
+def kickoff_live(idea: IdeaInput, run_dir: Path, publish: Publish) -> str:
+    """Run the real crew. Returns the best markdown report it produced.
+
+    A guardrail failure after retries does not discard the run. The best draft
+    seen by the guardrail is saved, with a warning when sections are still missing.
+    """
     holder = {"stage": "research"}
 
     def on_step(role: str, stage: str, step: Any) -> None:
@@ -297,36 +303,49 @@ def kickoff_live(idea: IdeaInput, run_dir: Path, publish: Publish) -> str:
         }
     )
 
-    crew = build_crew(idea, run_dir, on_step=on_step, on_task=on_task)
-    result = crew.kickoff(inputs=crew_inputs(idea))
-    raw = getattr(result, "raw", None) or (str(result) if result is not None else "")
-    candidates = [raw]
-    for path in sorted(run_dir.rglob("*.md")):
-        try:
-            candidates.append(path.read_text(encoding="utf-8"))
-        except OSError:
-            continue
-    candidates = [text for text in candidates if text and text.strip()]
-    if not candidates:
+    drafts = DraftMemory()
+    crew = build_crew(idea, run_dir, on_step=on_step, on_task=on_task, drafts=drafts)
+    guardrail_note = ""
+    try:
+        result = crew.kickoff(inputs=crew_inputs(idea))
+    except Exception as exc:
+        if not (guardrail_failure(exc) and drafts.attempts):
+            raise
+        guardrail_note = str(exc)
+        raw = ""
+    else:
+        raw = getattr(result, "raw", None) or (str(result) if result is not None else "")
+
+    best = choose_draft([raw, drafts.best(), *_read_markdown_files(run_dir)])
+    if not best:
+        if guardrail_note:
+            raise RuntimeError(guardrail_note)
         raise RuntimeError("The crew finished without a report.")
 
-    def score(text: str) -> tuple[int, int, int]:
-        audit = run_audit(text)
-        return (1 if audit["complete"] else 0, audit["source_link_count"], len(text))
-
-    best = max(candidates, key=score)
+    report, missing = annotate_draft(best)
     report_path = run_dir / "report.md"
-    report_path.write_text(best, encoding="utf-8")
-    publish(
-        {
-            "type": "status",
-            "stage": "deliver",
-            "agent": "Report Writer",
-            "message": "Report is ready to read, or to download as Markdown or PDF.",
-            "detail": "Every price in a live report should still be checked against its source page.",
-        }
-    )
-    return best
+    report_path.write_text(report, encoding="utf-8")
+    if missing:
+        publish(
+            {
+                "type": "status",
+                "stage": "deliver",
+                "agent": "Report Writer",
+                "message": "Saved the best draft. The report check still shows missing sections.",
+                "detail": "Still missing: " + ", ".join(missing),
+            }
+        )
+    else:
+        publish(
+            {
+                "type": "status",
+                "stage": "deliver",
+                "agent": "Report Writer",
+                "message": "Report is ready to read, or to download as Markdown or PDF.",
+                "detail": "Every price in a live report should still be checked against its source page.",
+            }
+        )
+    return report
 
 
 def _done_message(stage: str) -> str:
