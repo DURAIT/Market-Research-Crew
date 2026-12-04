@@ -21,7 +21,11 @@ export default function Roster({ roster }) {
               {agent.tools.length ? (
                 agent.tools.map((tool) => <li key={tool}>{TOOL_LABEL[tool] || tool}</li>)
               ) : (
-                <li>No tools · reasons from the first two</li>
+                <li>
+                  {agent.role === "Report Writer"
+                    ? "No tools · the app saves report.md"
+                    : "No tools · reasons from the first two"}
+                </li>
               )}
             </ul>
           </article>

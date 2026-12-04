@@ -78,16 +78,16 @@ WORKERS = [
         "role": "Report Writer",
         "stage": "write",
         "goal": (
-            "Write a clear founder-friendly markdown report on {idea} in {city} and save "
-            "it as report.md, with a source link on every price and claim."
+            "Return a clear founder-friendly markdown report on {idea} in {city} as your "
+            "final answer, with a source link on every price and claim."
         ),
         "backstory": (
             "You write for a busy founder. Short sections, a comparison table, and plain "
             "words. You do not add a competitor, a price, or a complaint that was not in "
-            "the research. Every figure keeps the link it arrived with, and the finished "
-            "report is something the founder can read on a phone."
+            "the research. Every figure keeps the link it arrived with. Your final message "
+            "is the markdown report itself. You do not use a file tool."
         ),
-        "tools": ["FileWriterTool"],
+        "tools": [],
         "allow_delegation": False,
         "max_iter": 8,
     },
@@ -196,7 +196,7 @@ STRATEGY_EXPECTED = (
 )
 
 WRITE_DESCRIPTION = """
-You are the writing step. Write a founder-friendly report in Markdown and save that exact markdown as report.md with the file writer tool.
+You are the writing step. Your final answer is the markdown report itself. Do not call a tool. Do not wrap the report in a code fence. Do not add a preamble before the first heading.
 
 Idea: {idea}
 City: {city}
@@ -204,43 +204,43 @@ Target customer: {target_customer}
 
 Use only the research, the reviews, and the strategy in your context. Do not add competitors, prices, or complaints that are not already there.
 
-The report must use these headings, in this order:
+Start with this title, then use these six headings, spelled exactly like this:
 
 # Competitor Report: {idea}, {city}
 
-## 1. Key Competitors
+## Key Competitors
 
 A markdown table with these columns: Competitor, Price, Offer, Channel, Strength, Weakness, Source.
 Link every price to the page it came from, and put that same URL in the Source column as a markdown link.
 
-## 2. What Customers Complain About
+## What Customers Complain About
 
 Short paragraphs or bullets by competitor, then the pattern across them. Each complaint keeps its source link.
 
-## 3. Market Gap
+## Market Gap
 
 The gap, written for the founder, with the source links it rests on.
 
-## 4. Recommended Positioning
+## Recommended Positioning
 
 The one-sentence offer, including the price, then two or three sentences of rationale. Label the recommendation as the crew's judgment.
 
-## 5. 30-Day Launch Plan
+## 30-Day Launch Plan
 
 Four weeks, each with a concrete action in {city}.
 
-## 6. Sources
+## Sources
 
 Every URL used in the report, as a markdown link, with a few words on what that page supports.
-
-When the markdown is finished, save it as report.md using the file writer tool. Do not wrap the report in a code fence.
 """.strip()
 
 WRITE_EXPECTED = (
-    "A complete markdown report saved to report.md. It contains all six sections "
-    "(Key Competitors, What Customers Complain About, Market Gap, Recommended "
-    "Positioning, 30-Day Launch Plan, Sources), a competitor table with at least "
-    "3 rows, and a source link for every price."
+    "The final answer is the raw markdown report, not a file-tool confirmation and not "
+    "a code fence. It starts with a title and then these exact headings: "
+    "## Key Competitors, ## What Customers Complain About, ## Market Gap, "
+    "## Recommended Positioning, ## 30-Day Launch Plan, ## Sources. "
+    "The competitors section is a table with at least 3 rows, and every price is a "
+    "markdown link to the page it came from."
 )
 
 TASKS = [

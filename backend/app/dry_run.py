@@ -406,7 +406,7 @@ def simulate(idea: IdeaInput, publish: Publish, delay_s: float) -> str:
             "stage": "write",
             "agent": "Report Writer",
             "message": "Writing the six sections and saving report.md.",
-            "detail": "File writer tool in live mode. Dry run writes the same filename into the run folder.",
+            "detail": "In a live run the writer returns the markdown, and the app saves report.md.",
         }
     )
     emit(
